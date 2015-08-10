@@ -100,12 +100,14 @@ SELECT DISTINCT ?name WHERE {
 
 We can easily INSERT the needed triples in the repo using SPARQL UPDATE. Use the /update endpoint (not the /query or /sparql endpoint), and that's usually login-protected.
 ```sparql
-INSERT {?d a ehri:DocumentaryUnit} WHERE {?d a tp:Vertex; property:__ISA__ "documentaryUnit"};
-INSERT {?r a ehri:Repository} WHERE {?r a tp:Vertex ; property:__ISA__ "repository"}
+INSERT {?d a ehri:DocumentaryUnit} 
+  WHERE {?d a tp:Vertex; property:__ISA__ "documentaryUnit"};
+INSERT {?r a ehri:Repository}
+  WHERE {?r a tp:Vertex ; property:__ISA__ "repository"}
 ```
 
 ## Doing it with Ontotext GraphDB Rules
-Ontotext GraphDB (formerly OWLIM) uses a [simple rule language](http://graphdb.ontotext.com/display/GraphDB64/GraphDB-SE+Reasoner#GraphDB-SEReasoner-TheRuleLanguage) that allows such kind of inferencing.
+_Vladimir_: Ontotext GraphDB (formerly OWLIM) uses a [simple rule language](http://graphdb.ontotext.com/display/GraphDB64/GraphDB-SE+Reasoner#GraphDB-SEReasoner-TheRuleLanguage) that allows such kind of inferencing.
 ```
 Rules
 {
@@ -123,19 +125,19 @@ Id:Repository
 }
 ```
 
-All reasoning supported by GraphDB (eg RDFS, OWL-Horst, OWL QL, OWL RL) is implemented with such rules, but you can also use custom rulesets (.PIE)
+All reasoning supported by GraphDB (eg RDFS, OWL-Horst, OWL QL, OWL RL) is implemented with such rules, but you can also use custom rule sets (.PIE)
 The benefit of using inferencing is incremental assert and retract: the repo takes care to infer or retract all consequences on insert/delete of basic triples, no matter in which order they are inserted.
 
-It would be better to abstact a bit and use a single rule for all such inferencing:
+It would be better to abstract a bit and use a single rule for all such inferencing:
 ```
 Rules
 {
 Id:__ISA__to_type
-  d <rdf:type> <tp:Vertex>
-  d <property:__ISA__> isa
-  t ehri:correspondsToISA isa
+  x <rdf:type> <tp:Vertex>
+  x <property:__ISA__> isa
+  t <ehri:correspondsToISA> isa
   --------------------------------------
-  d <rdf:type> t
+  x <rdf:type> t
 }
 ```
 
