@@ -38,9 +38,13 @@ ehri:Repository a owl:Class ;
 
 But this doesn't seem to work... ahem. If anyone knows what I'm doing wrong let me know.
 
+_Vladimir_: the above says that whenever something is Repository, it's also a Vertex and that awful Restriction. It doesn't say that a Vertex satisfying the Restriction should be inferred to be a Repository.
+
+## Doing it with CONSTRUCT
+
 As it is, we have to construct these triples manually. The only way I could find to do this in OpenRDF Workbench was to run a CONSTRUCT **query**, download the results (as Turtle, or whatever) and then use the **add** command to import them into the Workbench (there's probably a better way of doing this.) The CONSTRUCT command was:
 
-```rdf
+```sparql
 PREFIX rdfs:<http://www.w3.org/2000/01/rdf-schema#>
 PREFIX relation:<http://tinkerpop.com/pgm/relation/>
 PREFIX vertex:<http://tinkerpop.com/pgm/vertex/>
@@ -63,9 +67,15 @@ CONSTRUCT {
 }
 ```
 
+_Vladimir_: A problem with this CONSTRUCT is that it does the Cartesian product of two independent sets of triples. If you have 10 documentaryUnits and 5 repositories, it'll have to handle 5*10=50 rows, which is a lot of unnecessary work. Each DocumentaryUnit triple will be generated 5 times and each Repository triple will be generated 10 times. (Since you can't insert duplicate triples in a repo, that extra work is masked.)
+
+_Vladimir_: Or consider what will happen if you have 0 repositories: then no DocumentaryUnit triples will be generated at all!
+
+## Querying
+
 This allows us to do queries like the following (fetch the English repository name of documentary unit "us-005521-ms-361"):
 
-```rdf
+```sparql
 PREFIX rdfs:<http://www.w3.org/2000/01/rdf-schema#>
 PREFIX relation:<http://tinkerpop.com/pgm/relation/>
 PREFIX vertex:<http://tinkerpop.com/pgm/vertex/>
@@ -85,3 +95,57 @@ SELECT DISTINCT ?name WHERE {
          property:name ?name .
 }
 ```
+
+## Doing it with SPARQL UPDATE
+
+We can easily INSERT the needed triples in the repo using SPARQL UPDATE. Use the /update endpoint (not the /query or /sparql endpoint), and that's usually login-protected.
+```sparql
+INSERT {?d a ehri:DocumentaryUnit} WHERE {?d a tp:Vertex; property:__ISA__ "documentaryUnit"};
+INSERT {?r a ehri:Repository} WHERE {?r a tp:Vertex ; property:__ISA__ "repository"}
+```
+
+## Doing it with Ontotext GraphDB Rules
+Ontotext GraphDB (formerly OWLIM) uses a [simple rule language](http://graphdb.ontotext.com/display/GraphDB64/GraphDB-SE+Reasoner#GraphDB-SEReasoner-TheRuleLanguage) that allows such kind of inferencing.
+```
+Rules
+{
+Id:DocumentaryUnit
+  d <rdf:type> <tp:Vertex>
+  d <property:__ISA__> "documentaryUnit"
+  --------------------------------------
+  d <rdf:type> <ehri:DocumentaryUnit>
+
+Id:Repository
+  d <rdf:type> <tp:Vertex>
+  d <property:__ISA__> "repository"
+  --------------------------------------
+  d <rdf:type> <ehri:Repository>
+}
+```
+
+All reasoning supported by GraphDB (eg RDFS, OWL-Horst, OWL QL, OWL RL) is implemented with such rules, but you can also use custom rulesets (.PIE)
+The benefit of using inferencing is incremental assert and retract: the repo takes care to infer or retract all consequences on insert/delete of basic triples, no matter in which order they are inserted.
+
+It would be better to abstact a bit and use a single rule for all such inferencing:
+```
+Rules
+{
+Id:__ISA__to_type
+  d <rdf:type> <tp:Vertex>
+  d <property:__ISA__> isa
+  t ehri:correspondsToISA isa
+  --------------------------------------
+  d <rdf:type> t
+}
+```
+
+The above is a "parametric rule" that will be fired if we have these ontology (T-Box) triples in the repository:
+```turtle
+ehri:DocumentaryUnit ehri:correspondsToISA "documentaryUnit".
+ehri:Repository      ehri:correspondsToISA "repository".
+```
+
+## Not doing it at all
+_Vladimir_: IMHO the best way to do such kind of equilibristics is not to do them at all.
+* Use Ontotext GraphDB natively in EHRI to ensure high performance on large amounts of RDF
+* The GraphDB team is working on a Blueprints implementation, so we can provide a Blueprints API to the rest of the system, if needed
